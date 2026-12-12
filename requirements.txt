@@ -1,3 +1,2 @@
-
+streamlit
 groq
-gradio>=6.0.0

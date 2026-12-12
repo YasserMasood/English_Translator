@@ -1,175 +1,145 @@
-
-import os
-import gradio as gr
+import streamlit as st
 from groq import Groq
 
+# -----------------------------
 # GROQ CONFIGURATION
+# -----------------------------
 MODEL_NAME = "llama-3.3-70b-versatile"
+MAX_INPUT_CHARACTERS = 12000
 
 
-# TRANSLATION FUNCTION
-def translate_to_urdu(text):
-
+def translate_to_urdu(text: str) -> str:
     if not text or not text.strip():
         return "Please enter some English text."
 
-    if len(text) > 12000:
-        return "Please enter text shorter than 12,000 characters."
+    if len(text) > MAX_INPUT_CHARACTERS:
+        return f"Please enter text shorter than {MAX_INPUT_CHARACTERS:,} characters."
 
-    api_key = os.getenv("GROQ_API_KEY")
-
+    api_key = st.secrets.get("GROQ_API_KEY")
     if not api_key:
-        return "Error: Groq API key is missing."
+        raise RuntimeError(
+            "Groq API key is missing. Add GROQ_API_KEY in "
+            "Streamlit Cloud → App settings → Secrets."
+        )
 
-    try:
-        client = Groq(api_key=api_key)
-
-        response = client.chat.completions.create(
-            model=MODEL_NAME,
-            messages=[
-                {
-                    "role": "system",
-                    "content": """
+    client = Groq(api_key=api_key)
+    response = client.chat.completions.create(
+        model=MODEL_NAME,
+        messages=[
+            {
+                "role": "system",
+                "content": """
 You are a professional English-to-Urdu translator.
-
 Translate English text into accurate, natural Urdu.
 
 Rules:
-1. Use Urdu script only.
-2. Do not use Roman Urdu.
-3. Preserve original meaning.
-4. Use correct Urdu grammar.
-5. Preserve names and numbers.
-6. Maintain the original tone.
-7. Preserve paragraph formatting.
-8. Do not add explanations.
-9. Return only the Urdu translation.
-"""
-                },
-                {
-                    "role": "user",
-                    "content": text
-                }
-            ],
-            temperature=0.2,
-            max_completion_tokens=4096
-        )
-
-        result = response.choices[0].message.content
-
-        return result.strip() if result else "No translation returned."
-
-    except Exception as e:
-        return f"Translation Error: {str(e)}"
-
-
-# CLEAR FUNCTION
-def clear_fields():
-    return "", ""
-
-
-# CUSTOM CSS
-custom_css = """
-.urdu-output textarea {
-    direction: rtl !important;
-    text-align: right !important;
-    font-size: 21px !important;
-    line-height: 2 !important;
-}
-
-.gradio-container {
-    max-width: 1100px !important;
-    margin: auto !important;
-}
-"""
-
-
-# GRADIO APPLICATION
-with gr.Blocks(title="English to Urdu AI Translator") as demo:
-
-    gr.Markdown(
-        """
-        # 🌐 English to Urdu AI Translator
-
-        ### Translate English text into natural Urdu using Groq AI.
-
-        Enter your English text below.
-        """
-    )
-
-    with gr.Row():
-
-        with gr.Column():
-
-            english_input = gr.Textbox(
-                label="English Input",
-                placeholder="Enter English text here...",
-                lines=10,
-                max_lines=20
-            )
-
-            translate_btn = gr.Button(
-                "🌐 Translate into Urdu",
-                variant="primary"
-            )
-
-            clear_btn = gr.Button("🗑️ Clear")
-
-        with gr.Column():
-
-            urdu_output = gr.Textbox(
-                label="اردو ترجمہ",
-                placeholder="اردو ترجمہ یہاں ظاہر ہوگا...",
-                lines=10,
-                max_lines=20,
-                rtl=True,
-                interactive=False,
-                elem_classes=["urdu-output"]
-            )
-
-    gr.Markdown("### 📝 Try an example")
-
-    gr.Examples(
-        examples=[
-            ["Artificial intelligence is changing the way people work and communicate."],
-            ["Education is the most powerful weapon which you can use to change the world."],
-            ["Pakistan is a beautiful country with a rich culture and history."],
-            ["Technology has made communication faster and easier."]
+1. Use Urdu script only; do not use Roman Urdu.
+2. Preserve the original meaning, names, and numbers.
+3. Use correct Urdu grammar.
+4. Maintain the original tone and paragraph formatting.
+5. Do not add explanations.
+6. Return only the Urdu translation.
+""".strip(),
+            },
+            {"role": "user", "content": text},
         ],
-        inputs=english_input
+        temperature=0.2,
+        max_completion_tokens=4096,
     )
 
-    translate_btn.click(
-        fn=translate_to_urdu,
-        inputs=english_input,
-        outputs=urdu_output
+    result = response.choices[0].message.content
+    return result.strip() if result else "No translation returned."
+
+
+# -----------------------------
+# STREAMLIT USER INTERFACE
+# -----------------------------
+st.set_page_config(
+    page_title="English to Urdu AI Translator",
+    page_icon="🌐",
+    layout="centered",
+)
+
+st.markdown(
+    """
+    <style>
+    .main .block-container {
+        max-width: 1000px;
+        padding-top: 2rem;
+        padding-bottom: 2rem;
+    }
+    textarea[aria-label="Urdu Translation"] {
+        direction: rtl !important;
+        text-align: right !important;
+        font-size: 20px !important;
+        line-height: 1.9 !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+st.title("🌐 English to Urdu AI Translator")
+st.write("Translate English text into natural Urdu using Groq AI.")
+
+if "urdu_translation" not in st.session_state:
+    st.session_state.urdu_translation = ""
+
+english_text = st.text_area(
+    "English Input",
+    placeholder="Enter English text here...",
+    height=220,
+    max_chars=MAX_INPUT_CHARACTERS,
+    key="english_input",
+)
+
+translate_col, clear_col = st.columns([2, 1])
+
+with translate_col:
+    translate_clicked = st.button(
+        "🌐 Translate into Urdu",
+        type="primary",
+        use_container_width=True,
     )
 
-    english_input.submit(
-        fn=translate_to_urdu,
-        inputs=english_input,
-        outputs=urdu_output
-    )
+with clear_col:
+    clear_clicked = st.button("🗑️ Clear", use_container_width=True)
 
-    clear_btn.click(
-        fn=clear_fields,
-        inputs=[],
-        outputs=[english_input, urdu_output]
-    )
+if clear_clicked:
+    st.session_state.urdu_translation = ""
+    st.session_state.english_input = ""
+    st.rerun()
 
-    gr.Markdown(
-        """
-        ---
-        **Powered by Groq API and Gradio**
+if translate_clicked:
+    if not english_text.strip():
+        st.warning("Please enter some English text first.")
+    else:
+        with st.spinner("Translating... Please wait."):
+            try:
+                st.session_state.urdu_translation = translate_to_urdu(english_text)
+            except Exception as error:
+                st.session_state.urdu_translation = ""
+                st.error(f"Translation failed: {error}")
 
-        English → Urdu Translation
-        """
-    )
+st.subheader("اردو ترجمہ")
+st.text_area(
+    "Urdu Translation",
+    value=st.session_state.urdu_translation,
+    height=250,
+    disabled=True,
+    label_visibility="collapsed",
+)
 
+st.caption("Powered by Groq API • English → Urdu")
 
-# LAUNCH
-if __name__ == "__main__":
-    demo.launch(
-        theme=gr.themes.Soft(),
-        css=custom_css
-    )
+with st.expander("📝 Try an example"):
+    examples = [
+        "Artificial intelligence is changing the way people work and communicate.",
+        "Education is the most powerful weapon which you can use to change the world.",
+        "Pakistan is a beautiful country with a rich culture and history.",
+        "Technology has made communication faster and easier.",
+    ]
+    for index, example in enumerate(examples):
+        if st.button(example, key=f"example_{index}"):
+            st.session_state.english_input = example
+            st.rerun()
